@@ -17,7 +17,7 @@ const MARKERS = {
 
 /**
  * GitHub heading anchor: lowercase, drop everything that isn't a letter,
- * digit, space or hyphen, then turn each remaining space into a hyphen.
+ * digit, variation selector, space or hyphen, then change spaces to hyphens.
  *
  * Dropping a character without collapsing its neighbouring spaces is what
  * produces the two anchors that look like typos but aren't:
@@ -27,7 +27,7 @@ const MARKERS = {
 function anchor(heading) {
   return heading
     .toLowerCase()
-    .replace(/[^\p{L}\p{N} -]/gu, '') // drops "&", emoji, variation selectors, ZWJ
+    .replace(/[^\p{L}\p{N}\uFE0F -]/gu, '') // drops "&", emoji and ZWJ
     .replaceAll(' ', '-')
 }
 
@@ -112,13 +112,19 @@ if (problems.length) {
 //   [label](url)      a real inline link; three entries depend on these
 //   \[ENGRAM\]        the author escaped it by hand already
 //
-// Verified a no-op against all 4,279 descriptions currently in data/plugins:
-// this changes nothing that exists and only catches what would arrive next.
-const escapeRefs = (s) =>
-  s
-    .split(/(`[^`]*`)/)
-    .map((part, i) => (i % 2 ? part : part.replace(/(^|[^\\])\[(?![^\]]*\]\()/g, '$1\\[')))
+// Treat literal tool prefixes and trailing wildcards as text. Keep code,
+// links, intentional emphasis and existing backslash escapes intact.
+const escapeRefs = (s) => {
+  const pairedStars = s.indexOf('*') !== s.lastIndexOf('*')
+  return s
+    .split(/(`[^`]*`|\[[^\]]*\]\([^)]*\))/)
+    .map((part, i) => i % 2 ? part : part
+      .replace(/(^|[^\\])\[(?![^\]]*\]\()/g, '$1\\[')
+      .replace(/(?<=[_./-]|\b[A-Z]|-[a-z])\*(?=\s)/gu, pairedStars ? '\\*' : '*')
+      .replace(/\b([a-z][a-z0-9]*)_(?= (?:prefix|前缀))/gu, '$1\\_')
+      .replace(/(?<=\s)_(?=[a-z]+\b.*\b_[a-z])/gu, '\\_'))
     .join('')
+}
 
 const ordered = orderEntries(entries)
 const used = CAT_IDS.filter((id) => ordered.some((e) => e.category === id))
