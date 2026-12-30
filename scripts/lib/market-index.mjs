@@ -41,7 +41,7 @@ function repositoryOf(url) {
   // source URL may carry either (`DSH-based%20Agent Service`). The repository
   // link stays useful without the subdirectory, so an inexpressible one is
   // dropped rather than costing the whole plugin.
-  let directory = ''
+  let directory
   try {
     directory = raw.split('/').map(decodeURIComponent).join('/')
   } catch {

@@ -39,7 +39,7 @@ import { join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { readEntries } from './lib/entries.mjs'
-import { SCANNER_SCHEMA, factsFromScan, rememberPrevious, scanSourceFor, shouldRescan, subdirOf } from './lib/capabilities.mjs'
+import { factsFromScan, rememberPrevious, scanSourceFor, shouldRescan, subdirOf } from './lib/capabilities.mjs'
 
 const OUT_FILE = 'data/capabilities.json'
 const NPM_MAP_FILE = 'data/npm-map.json'

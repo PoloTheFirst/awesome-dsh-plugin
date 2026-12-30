@@ -180,7 +180,7 @@ async function manifest(repo, branch, path) {
       // "no dsh.bundle" — three healthy entries (dsh-mcpguard,
       // dsh-koboldcpp-hands, dsh-web-launcher) were flagged for removal over a
       // byte order mark npm does not care about.
-      return JSON.parse(text.replace(/^﻿/, ''))
+      return JSON.parse(text.replace(/^\uFEFF/, ''))
     } catch {
       // A manifest that won't parse is a broken repository, not a manifest
       // whose `dsh.bundle` was removed. This flag ends in a removal proposal,
@@ -298,7 +298,7 @@ for (let i = 0; i < entries.length; i += CONCURRENCY) {
     batch.map(async (e) => {
       try {
         return [e, await scan(e, meta)]
-      } catch (err) {
+      } catch {
         return [e, INCONCLUSIVE]
       }
     }),

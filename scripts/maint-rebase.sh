@@ -9,7 +9,7 @@
 # the gh OAuth token lacks the `workflow` scope and cannot push branches that
 # touch .github/workflows.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 
 # Every iteration below starts with `git reset --hard`, which silently throws
 # away anything uncommitted in the working tree. That includes edits to this
@@ -25,15 +25,21 @@ fi
 for n in "$@"; do
   git checkout -q main && git fetch -q origin && git reset -q --hard origin/main
 
-  read -r owner repo ref old mcm <<< "$(gh pr view "$n" \
+  read -r owner repo ref old mcm <<<"$(gh pr view "$n" \
     --json headRepositoryOwner,headRepository,headRefName,headRefOid,maintainerCanModify \
     --jq '"\(.headRepositoryOwner.login) \(.headRepository.name) \(.headRefName) \(.headRefOid) \(.maintainerCanModify)"' 2>/dev/null)"
-  [ -z "${owner:-}" ] && { echo "$n :: GH-FAIL"; continue; }
+  [ -z "${owner:-}" ] && {
+    echo "$n :: GH-FAIL"; continue
+  }
   # The API flag goes stale; a push can still 403 even when it reads true.
-  [ "$mcm" != "true" ] && { echo "$n :: NO-EDIT (author must enable maintainer edits)"; continue; }
+  [ "$mcm" != "true" ] && {
+    echo "$n :: NO-EDIT (author must enable maintainer edits)"; continue
+  }
 
   # The fork may have been renamed — never assume it is called awesome-dsh-plugin.
-  git fetch -q "git@github.com:$owner/$repo.git" "$ref" 2>/dev/null || { echo "$n :: FETCH-FAIL"; continue; }
+  git fetch -q "git@github.com:$owner/$repo.git" "$ref" 2>/dev/null || {
+    echo "$n :: FETCH-FAIL"; continue
+  }
   git checkout -q -B "maint$n" FETCH_HEAD
 
   if ! git rebase origin/main >/dev/null 2>&1; then
@@ -48,29 +54,31 @@ for n in "$@"; do
     giveup=""
     guard=0
     while [ -d "$(git rev-parse --git-path rebase-merge)" ] || [ -d "$(git rev-parse --git-path rebase-apply)" ]; do
-    guard=$((guard + 1))
-    if [ "$guard" -gt 50 ]; then giveup="more than 50 conflicting commits"; break; fi
+      guard=$((guard + 1))
+      if [ "$guard" -gt 50 ]; then
+        giveup="more than 50 conflicting commits"; break
+      fi
 
-    # Generated files are regenerated below, so main's copy always wins.
-    git checkout origin/main -- README.md README.zh.md 2>/dev/null
+      # Generated files are regenerated below, so main's copy always wins.
+      git checkout origin/main -- README.md README.zh.md 2>/dev/null
 
-    # data/screenshots.json is a single JSON object that every screenshot PR
-    # appends to, so it collides constantly. Taking main's copy would silently
-    # drop the contributor's screenshots — the entire point of their PR — so
-    # merge it instead.
-    #
-    # This has to be a real three-way merge against the merge-base, not main's
-    # copy with the branch's keys laid over the top. Overlaying resurrects any
-    # key main has since DELETED but the branch still carries: a stale entry URL
-    # from before a repo rename comes back, and build-site rejects it because it
-    # no longer matches a listed entry. Only keys the branch changed relative to
-    # where it forked are the branch's contribution.
-    if git diff --name-only --diff-filter=U | grep -qx 'data/screenshots.json'; then
-      MB=$(git merge-base origin/main FETCH_HEAD 2>/dev/null)
-      git show "$MB:data/screenshots.json" > /tmp/shots-base.json 2>/dev/null || echo '{}' > /tmp/shots-base.json
-      git show origin/main:data/screenshots.json > /tmp/shots-ours.json 2>/dev/null
-      git show FETCH_HEAD:data/screenshots.json > /tmp/shots-theirs.json 2>/dev/null
-      if node -e '
+      # data/screenshots.json is a single JSON object that every screenshot PR
+      # appends to, so it collides constantly. Taking main's copy would silently
+      # drop the contributor's screenshots — the entire point of their PR — so
+      # merge it instead.
+      #
+      # This has to be a real three-way merge against the merge-base, not main's
+      # copy with the branch's keys laid over the top. Overlaying resurrects any
+      # key main has since DELETED but the branch still carries: a stale entry URL
+      # from before a repo rename comes back, and build-site rejects it because it
+      # no longer matches a listed entry. Only keys the branch changed relative to
+      # where it forked are the branch's contribution.
+      if grep -Fxq 'data/screenshots.json' < <(git diff --name-only --diff-filter=U); then
+        MB=$(git merge-base origin/main FETCH_HEAD 2>/dev/null)
+        git show "$MB:data/screenshots.json" >/tmp/shots-base.json 2>/dev/null || echo '{}' >/tmp/shots-base.json
+        git show origin/main:data/screenshots.json >/tmp/shots-ours.json 2>/dev/null
+        git show FETCH_HEAD:data/screenshots.json >/tmp/shots-theirs.json 2>/dev/null
+        if node -e '
         const fs = require("fs")
         const read = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")) } catch { return {} } }
         const base = read("/tmp/shots-base.json")
@@ -103,34 +111,35 @@ for n in "$@"; do
         const order = [...Object.keys(ours).filter((k) => k in out), ...Object.keys(out).filter((k) => !(k in ours))]
         fs.writeFileSync("data/screenshots.json", JSON.stringify(Object.fromEntries(order.map((k) => [k, out[k]])), null, 1) + "\n")
       ' 2>/dev/null; then
-        git add data/screenshots.json
+          git add data/screenshots.json
+        fi
       fi
-    fi
 
-    # Anything still unmerged is a conflict nobody has decided. Staging it with
-    # `git add -A` commits the <<<<<<< markers verbatim and pushes them to the
-    # contributor's branch — which is exactly what happened before this check
-    # existed, to ten branches at once. Hand it back instead.
-    if [ -n "$(git diff --name-only --diff-filter=U)" ]; then
-      giveup="unresolved: $(git diff --name-only --diff-filter=U | tr '\n' ' ')"
-      break
-    fi
-
-    git add -A 2>/dev/null
-    if ! git -c core.editor=true rebase --continue >/dev/null 2>&1; then
-      # Once a commit's README churn is discarded in favour of main's copy the
-      # commit can have nothing left in it, and --continue refuses to create an
-      # empty commit. For a "regenerate README" commit that is the expected
-      # outcome, not a failure — drop it and carry on.
-      git -c core.editor=true rebase --skip >/dev/null 2>&1 || {
-        giveup="rebase --continue and --skip both failed"
+      # Anything still unmerged is a conflict nobody has decided. Staging it with
+      # `git add -A` commits the <<<<<<< markers verbatim and pushes them to the
+      # contributor's branch — which is exactly what happened before this check
+      # existed, to ten branches at once. Hand it back instead.
+      if [ -n "$(git diff --name-only --diff-filter=U)" ]; then
+        giveup="unresolved: $(git diff --name-only --diff-filter=U | tr '\n' ' ')"
         break
-      }
-    fi
+      fi
+
+      git add -A 2>/dev/null
+      if ! git -c core.editor=true rebase --continue >/dev/null 2>&1; then
+        # Once a commit's README churn is discarded in favour of main's copy the
+        # commit can have nothing left in it, and --continue refuses to create an
+        # empty commit. For a "regenerate README" commit that is the expected
+        # outcome, not a failure — drop it and carry on.
+        git -c core.editor=true rebase --skip >/dev/null 2>&1 || {
+          giveup="rebase --continue and --skip both failed"
+          break
+        }
+      fi
     done
 
     if [ -n "$giveup" ]; then
-      git rebase --abort >/dev/null 2>&1; git checkout -f -q main
+      git rebase --abort >/dev/null 2>&1
+      git checkout -f -q main
       echo "$n :: CONFLICT ($giveup)"; continue
     fi
   fi
@@ -172,7 +181,8 @@ for n in "$@"; do
   fi
 
   node scripts/generate-readme.mjs >/dev/null 2>&1 || {
-    git checkout -f -q main; echo "$n :: GEN-FAIL (bad entry data)"; continue
+    git checkout -f -q main
+    echo "$n :: GEN-FAIL (bad entry data)"; continue
   }
   # `git commit --amend` refuses when the amended commit would be empty, and
   # that refusal used to pass silently: the loop pushed on, printed no verdict
@@ -183,7 +193,8 @@ for n in "$@"; do
   git add -A
   if ! git diff --cached --quiet; then
     git commit -q --amend --no-edit || {
-      git checkout -f -q main; echo "$n :: AMEND-FAIL (nothing left to commit after regeneration)"; continue
+      git checkout -f -q main
+      echo "$n :: AMEND-FAIL (nothing left to commit after regeneration)"; continue
     }
   fi
 
@@ -191,7 +202,8 @@ for n in "$@"; do
   # PR — destroying the contributor's work and revoking our push access to
   # their fork. Never push an empty result.
   if [ -z "$(git diff origin/main --name-only)" ]; then
-    git checkout -f -q main; echo "$n :: EMPTY (already on main? left untouched)"; continue
+    git checkout -f -q main
+    echo "$n :: EMPTY (already on main? left untouched)"; continue
   fi
 
   # Last line of defence, deliberately independent of the resolution logic
@@ -216,7 +228,7 @@ for n in "$@"; do
   stray=$(git diff origin/main --name-only | grep -vE '^(data/|README\.md$|README\.zh\.md$)' || true)
   if [ -n "$stray" ]; then
     echo "$n :: OUT-OF-SCOPE (touches files a submission has no business changing — refusing to push)"
-    echo "$stray" | sed 's/^/      /'
+    while IFS= read -r file; do printf '      %s\n' "$file"; done <<<"$stray"
     git checkout -f -q main; continue
   fi
 

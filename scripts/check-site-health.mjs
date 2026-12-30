@@ -100,7 +100,7 @@ try {
     try {
       data = JSON.parse(text)
     } catch (err) {
-      throw new Error(`${catalogUrl} — response was not JSON (${err.message})`)
+      throw new Error(`${catalogUrl} — response was not JSON (${err.message})`, { cause: err })
     }
     const entries = [data.plugins, data.items, data.entries].find(Array.isArray)
     if (!entries) throw new Error(`${catalogUrl} — no plugins/items/entries array to count`)

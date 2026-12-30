@@ -100,7 +100,7 @@ export function readEntries(dir = PLUGINS_DIR) {
           `  becomes\n` +
           `    ${culprit.trim().replace(new RegExp(`^((${loc}):\\s*)(.*)$`), (_, p, __, v) => `${p}'${v.replaceAll("'", "''")}'`)}`
         : ''
-      throw new Error(`${full}: invalid YAML — ${e.reason ?? e.message}${hint}`)
+      throw new Error(`${full}: invalid YAML — ${e.reason ?? e.message}${hint}`, { cause: e })
     }
     out.push({ ...doc, file: toPosix(full) })
   }

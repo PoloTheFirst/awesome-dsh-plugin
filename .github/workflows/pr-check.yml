@@ -66,7 +66,7 @@ jobs:
         run: |
           stray=$(find data/plugins -type f ! -name '*.yml' -print)
           if [ -n "$stray" ]; then
-            echo "$stray" | sed 's/^/  /'
+            while IFS= read -r file; do printf '  %s\n' "$file"; done <<<"$stray"
             echo "::error::Files under data/plugins/ must end in .yml — anything else is silently skipped by readEntries() and drops the entry from the list without failing any other check."
             exit 1
           fi
@@ -104,7 +104,7 @@ jobs:
           misplaced=$(git diff --name-only --diff-filter=A ${{ github.event.pull_request.base.sha }}...HEAD -- data \
             | grep -E '\.yml$' | grep -vE '^data/plugins/[^/]+\.yml$' || true)
           if [ -n "$misplaced" ]; then
-            echo "$misplaced" | sed 's/^/  /'
+            while IFS= read -r file; do printf '  %s\n' "$file"; done <<<"$misplaced"
             echo "::error::Entry files must be added as data/plugins/<owner>__<repo>.yml — exactly one level deep. readEntries() globs data/plugins/*.yml and is not recursive, so a file at any other path is never read: the READMEs regenerate without it, every other check passes, and merging the PR lists nothing. Move it with: git mv <file> data/plugins/<owner>__<repo>.yml"
             exit 1
           fi

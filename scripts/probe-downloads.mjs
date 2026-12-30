@@ -48,7 +48,6 @@ import {
 
 const NPM_MAP_FILE = 'data/npm-map.json'
 const DOWNLOADS_FILE = 'data/downloads.json'
-const CONCURRENCY = 8
 const NPMMIRROR_CONCURRENCY = Math.max(1, Number(process.env.NPMMIRROR_CONCURRENCY ?? 12))
 const SKIP_NPMMIRROR = process.env.SKIP_NPMMIRROR === '1'
 const MIRROR_CIRCUIT_LIMIT = 30
@@ -127,7 +126,7 @@ async function fetchStatusJson(url, { attempts = 4 } = {}) {
       signal: AbortSignal.timeout(10000),
     })
     if (res.ok || res.status === 404) {
-      let body = null
+      let body
       try { body = await res.json() } catch { body = null }
       return { status: res.status, body }
     }

@@ -69,17 +69,17 @@ test('adopts a hand-made thread by appending the marker', () => {
 })
 
 test('corrects a marker that names another term, and leaves the rest alone', () => {
-  const body = `# plugin:featherhunter/dsh-prompt\n\nhttp://127.0.0.1:3080/\n\n<!-- sha1: ${sha1Hex('plugin:featherhunter/dsh-prompt')} -->\n`
+  const body = `# plugin:featherhunter/dsh-prompt\n\nhttps://discussion.example.invalid:3080/\n\n<!-- sha1: ${sha1Hex('plugin:featherhunter/dsh-prompt')} -->\n`
   const plan = planAdoption({ desiredTerm: 'plugin:FeatherHunter/dsh-prompt', body, categoryId: PLUGINS, pluginsCategoryId: PLUGINS })
   assert.equal(plan.categoryId, undefined)
-  assert.equal(plan.body.includes('http://127.0.0.1:3080/'), true)
+  assert.equal(plan.body.includes('https://discussion.example.invalid:3080/'), true)
   assert.equal(markerIn(plan.body), sha1Hex('plugin:FeatherHunter/dsh-prompt'))
   assert.equal(plan.body.match(/<!--/gu).length, 1)
 })
 
 test('plans nothing for a thread that is already readable', () => {
   const term = 'plugin:rand0wn/dsh-malware-audit'
-  const body = `# ${term}\n\n\n\nhttp://127.0.0.1:43120/\n\n<!-- sha1: ${sha1Hex(term)} -->`
+  const body = `# ${term}\n\n\n\nhttps://discussion.example.invalid:43120/\n\n<!-- sha1: ${sha1Hex(term)} -->`
   assert.equal(planAdoption({ desiredTerm: term, body, categoryId: PLUGINS, pluginsCategoryId: PLUGINS }), null)
 })
 

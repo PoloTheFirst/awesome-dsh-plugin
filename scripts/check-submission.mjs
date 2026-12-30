@@ -191,7 +191,7 @@ function decompose(url) {
 // null, and the gate then tells a contributor their manifest has no
 // `dsh.bundle` when it plainly does. npm installs such a package fine, so the
 // rejection would have been ours alone.
-const b64 = (s) => Buffer.from(s, 'base64').toString('utf8').replace(/^﻿/, '')
+const b64 = (s) => Buffer.from(s, 'base64').toString('utf8').replace(/^\uFEFF/, '')
 
 /** Parse a base64 package.json; null when it isn't valid JSON. */
 function parsePkg(content) {

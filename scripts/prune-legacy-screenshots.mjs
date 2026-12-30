@@ -67,7 +67,7 @@ function usable(text, url) {
   for (const raw of list) {
     const s = raw.trim()
     if (/^https?:\/\//i.test(s)) {
-      let p = null
+      let p
       try { p = new URL(s) } catch { return false }
       if (p.protocol !== 'https:' || !HOSTS.has(p.hostname)) return false
     } else if (s.startsWith('/') || s.split('/').includes('..')) return false
